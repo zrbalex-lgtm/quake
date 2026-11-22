@@ -7072,7 +7072,7 @@ const TOUCH_LABELS = { jump: 'JUMP', sprint: 'SPRINT', scope: 'ZOOM', swap: 'SWA
 
 // ---------- Saved touch settings and layout ----------
 const TOUCH_DEFAULTS = {
-  lookSens: 1, scopeSens: 0.4, invertY: false, assist: 'low', joyMode: 'floating', autoSprint: false,
+  lookSens: 1, scopeSens: 0.4, invertY: false, joyMode: 'floating', autoSprint: false,
   opacity: 0.85, quality: MOBILE_QUALITY, showFps: false, fullscreen: true, haptics: true,
 };
 let touchCfg = { ...TOUCH_DEFAULTS };
@@ -7212,7 +7212,7 @@ function touchLook(dx, dy) {
   // About a half turn per screen width at sensitivity 1
   let k = 3.2 / Math.max(320, window.innerWidth) * touchCfg.lookSens;
   if (isScoped()) k *= touchCfg.scopeSens;
-  if (aimOnTarget && touchCfg.assist !== 'off') k *= touchCfg.assist === 'high' ? 0.5 : 0.7;
+  if (aimOnTarget) k *= AIM_ASSIST.slow;
   player.yaw -= dx * k;
   player.pitch = clamp(player.pitch - dy * k * (touchCfg.invertY ? -1 : 1), -1.5, 1.5);
 }
@@ -7331,13 +7331,17 @@ touchUI.addEventListener('lostpointercapture', pointerUp);
 for (const ev of ['contextmenu', 'selectstart', 'dblclick']) touchUI.addEventListener(ev, (e) => e.preventDefault());
 document.addEventListener('gesturestart', (e) => e.preventDefault());
 
-// ---------- Aim assist ----------
+// ---------- Aim assist (always on, a bit stronger than the old "High") ----------
+const AIM_ASSIST = {
+  cone: 0.16,   // radians around the crosshair where a target is picked up
+  pull: 7.5,    // how fast the aim is pulled onto it while shooting or aiming
+  slow: 0.42,   // look sensitivity while the crosshair is over a target
+};
 const _aaFwd = new V3(), _aaTo = new V3();
 function aimAssist(dt) {
   aimOnTarget = false;
-  if (touchCfg.assist === 'off' || !playing || !match.active || !state.alive) return;
-  const high = touchCfg.assist === 'high';
-  const cone = high ? 0.13 : 0.085;
+  if (!playing || !match.active || !state.alive) return;
+  const cone = AIM_ASSIST.cone;
   camera.getWorldDirection(_aaFwd);
   const eye = camera.position;
   let best = null, bestAng = cone;
@@ -7362,7 +7366,7 @@ function aimAssist(dt) {
   const wantYaw = Math.atan2(-best.x, -best.z), wantPitch = Math.asin(clamp(best.y, -1, 1));
   let dy = wantYaw - player.yaw;
   dy = Math.atan2(Math.sin(dy), Math.cos(dy));
-  const k = Math.min(1, (high ? 6 : 3.2) * dt);
+  const k = Math.min(1, AIM_ASSIST.pull * dt);
   player.yaw += dy * k;
   player.pitch = clamp(player.pitch + (wantPitch - player.pitch) * k, -1.5, 1.5);
 }
@@ -7453,7 +7457,6 @@ const TOUCH_SCHEMA = [
   { key: 'lookSens', label: 'Look sensitivity', type: 'range', min: 0.2, max: 3, step: 0.1, fmt: (v) => '×' + v.toFixed(1) },
   { key: 'scopeSens', label: 'Sensitivity while zoomed', type: 'range', min: 0.1, max: 1, step: 0.05, fmt: (v) => '×' + v.toFixed(2) },
   { key: 'invertY', label: 'Invert up / down', type: 'toggle' },
-  { key: 'assist', label: 'Aim assist', type: 'select', options: [['off', 'Off'], ['low', 'Low'], ['high', 'High']] },
   { type: 'header', label: 'Movement' },
   { key: 'joyMode', label: 'Joystick', type: 'select', options: [['floating', 'Floating (appears where you touch)'], ['fixed', 'Fixed in place']] },
   { key: 'autoSprint', label: 'Sprint when the joystick is pushed all the way', type: 'toggle' },
